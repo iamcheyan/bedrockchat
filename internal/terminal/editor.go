@@ -193,20 +193,7 @@ func (e *Editor) Read(initial []Part, paste func() (chat.Image, error), onError 
 		}
 		switch k {
 		case '\r', '\n':
-			if interactive {
-				err = s.finish()
-			} else {
-				var b strings.Builder
-				for _, c := range d.cells {
-					if !c.atomic() {
-						b.WriteString(c.Text)
-					} else {
-						b.WriteString(label(c))
-					}
-				}
-				b.WriteByte('\n')
-				_, err = io.WriteString(e.out, b.String())
-			}
+			err = s.submit(d.cells, label, interactive)
 			return d.parts(), err
 		case keyText:
 			d.insertText(text)

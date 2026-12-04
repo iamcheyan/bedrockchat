@@ -52,19 +52,19 @@ func TestMultilinePasteIsAtomicAndExpandable(t *testing.T) {
 	for _, tc := range []struct {
 		name, keys string
 		want       []Part
-		label      bool
+		echo       string
 	}{
-		{"kept", "\r", []Part{{Text: "left"}, {Paste: &payload}, {Text: "right"}}, true},
-		{"backspace", "\x7f\r", []Part{{Text: "leftright"}}, false},
-		{"delete", "\x1b[D\x1b[3~\r", []Part{{Text: "leftright"}}, false},
-		{"expand", "\x18\x05!\r", []Part{{Text: "left" + payload + "!right"}}, false},
+		{"kept", "\r", []Part{{Text: "left"}, {Paste: &payload}, {Text: "right"}}, "left" + payload + "right"},
+		{"backspace", "\x7f\r", []Part{{Text: "leftright"}}, "leftright"},
+		{"delete", "\x1b[D\x1b[3~\r", []Part{{Text: "leftright"}}, "leftright"},
+		{"expand", "\x18\x05!\r", []Part{{Text: "left" + payload + "!right"}}, "left" + payload + "!right"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ed, out := withKeys(t, strings.Repeat("\x1b[D", 5)+"\x1b[200~"+payload+"\x1b[201~"+tc.keys)
 			parts, err := ed.Read([]Part{{Text: "leftright"}}, nil, nil)
 			requireParts(t, parts, err, tc.want...)
-			if strings.Contains(out.String(), "[Pasted #1 · 3 lines]") != tc.label {
-				t.Fatalf("unexpected paste label: %q", out.String())
+			if want := prompt + tc.echo + "\n"; out.String() != want {
+				t.Fatalf("submitted text = %q, want %q", out.String(), want)
 			}
 		})
 	}
@@ -83,8 +83,8 @@ func TestLongSingleLinePasteAndImageStaySeparate(t *testing.T) {
 	ed, out := withKeys(t, "\x07\x1b[200~"+payload+"\x1b[201~\r")
 	parts, err := ed.Read(nil, func() (chat.Image, error) { return img, nil }, nil)
 	requireParts(t, parts, err, Part{Image: &img}, Part{Paste: &payload})
-	if !strings.Contains(out.String(), "[Pasted #2 · 1 lines]") || strings.Contains(out.String(), payload) {
-		t.Fatalf("long paste was not collapsed: %q", out.String())
+	if want := prompt + "[Image #1]" + payload + "\n"; out.String() != want {
+		t.Fatalf("submitted text = %q, want %q", out.String(), want)
 	}
 }
 

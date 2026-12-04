@@ -77,7 +77,7 @@ hanashi --provider openai --model qwen2.5:1.5b
 
 从网页、编辑器或日志窗口复制内容后，用终端普通粘贴（Windows Terminal 通常为 Ctrl+Shift+V）。在支持 bracketed paste 的终端/tmux 中，多行文本会在光标处折叠成 `[粘贴 #1 · 12 行]`，超过 1000 字符的单行内容也会折叠。可混合输入文字、图片和多个文本块，粘贴不会自动发送，也不会触发图片剪贴板读取。
 
-用方向键跨过整个块；Backspace 或 Delete 删除该块，Ctrl+X 再 Ctrl+E 展开光标旁的文本块，之后像普通文字一样编辑。Enter 发送时在原位置展开剩余文本，保留换行、空白、代码缩进和 Markdown；历史与模型收到的都是实际文本，不是占位符。折叠只整理界面，不减少这些文本的 Token，仍受输入预算限制。
+用方向键跨过整个块；Backspace 或 Delete 删除该块，Ctrl+X 再 Ctrl+E 展开光标旁的文本块，之后像普通文字一样编辑。按 Enter 发送后，终端会在原位置显示展开的文本。发送给模型及保存到历史的内容也会保留换行、空白、代码缩进和 Markdown。折叠只整理界面，不减少这些文本的 Token，仍受输入预算限制。
 
 终端接收的是剪贴板中的纯文本，不保留网页字体、颜色或 HTML/RTF 排版，也不自动上传文件。每次粘贴上限 1 MiB，超限会提示且不插入。输入历史恢复的是展开后的文字，图片不会自动重发。
 
@@ -102,7 +102,36 @@ hanashi --provider openai --model qwen3-vl:4b --response-timeout 10m
 - **AWS Bedrock**：支持识别出的 Claude 推理模型，包括 `jp.anthropic.claude-haiku-5-5`。旧版手动推理模型使用 1024 Token 的思考预算，开启时 `--max-output-tokens` 必须大于 1024，例如 2048。不能关闭推理的模型或未识别的模型 ID 会报提示，可用 `auto` 恢复兼容模式。
 - **Ollama / OpenAI 兼容端点**：分别发送 `reasoning_effort: "low"` 或 `"none"`。端点和模型必须支持相应值；例如 Ollama 的 GPT-OSS 会把 `none` 当作低推理而不是完全关闭。端点拒绝参数时，请用 `auto`，程序不会自动重发请求。
 
-开关控制的是模型请求，不是推理过程的显示。单独返回的推理字段不会显示、保存或加入下一轮；启用推理可能增加耗时和输出 Token。参考 [AWS Bedrock 自适应推理](https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html)、[Ollama 兼容接口](https://docs.ollama.com/api/openai-compatibility)。
+单独返回的推理字段不会显示、保存或加入下一轮。启用推理可能增加耗时和输出 Token。参考 [AWS Bedrock 自适应推理](https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html)和 [Ollama 兼容接口](https://docs.ollama.com/api/openai-compatibility)。
+
+### 下载 Ollama Qwen3 4B 并关闭思考
+
+Ollama 的 `qwen3:4b` 当前指向 Qwen3 2507 Thinking 版。它会生成推理内容，即使请求传入 `think: false`。需要直接回答时使用同系列的 `qwen3:4b-instruct`。Instruct 默认量化版约 2.5 GB。参见 [Ollama 模型标签](https://ollama.com/library/qwen3/tags)和 [Qwen 官方说明](https://qwen.readthedocs.io/en/latest/getting_started/quickstart.html)。
+
+在运行 Ollama 的机器上执行以下命令。如果服务尚未启动，在另一个终端运行 `ollama serve`。
+
+```bash
+# 下载关闭思考时使用的模型
+ollama pull qwen3:4b-instruct
+
+# 可选：同时保留推理模式，已安装可跳过
+ollama pull qwen3:4b
+
+# 确认下载完成
+ollama list
+```
+
+只想在 Ollama 中试用，可以直接运行 `ollama run qwen3:4b-instruct`。在包含此修复的 Hanashi（hx90 上为 `v0.0.15-dev`）中，从本机默认 Ollama 端点启动：
+
+```bash
+hanashi --provider openai --model qwen3:4b --thinking off
+```
+
+- `/think off` 将 `qwen3:4b`、`qwen3:4b-thinking` 和 `qwen3:4b-thinking-2507-q4_K_M` 的后续请求发给 `qwen3:4b-instruct`，正文随生成流式显示。缺少 Instruct 权重时会提示下载。
+- `/think on` 或 `/think auto` 恢复使用原选模型。`/config` 和 `hanashi --current-model` 可查看实际请求使用的模型。
+- 只下载了 Instruct，或仍使用 GitHub Release `v0.0.14` 时，可直接运行 `hanashi --provider openai --model qwen3:4b-instruct --thinking auto`。旧版没有自动切换能力。
+
+hx90 实测提问「你是谁？只用一句话回答」，模型已加载时约 **0.13 秒显示首字、1.91 秒答完**。首次加载模型会增加等待时间。
 
 ## 发布
 

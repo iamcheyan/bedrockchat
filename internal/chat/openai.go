@@ -120,6 +120,20 @@ func isOllamaEndpoint(u *url.URL) bool {
 	return (host == "localhost" || host == "127.0.0.1" || host == "::1") && port == "11434" && strings.HasSuffix(u.EscapedPath(), "/v1/chat/completions")
 }
 
+const qwen4BInstruct = "qwen3:4b-instruct"
+
+// EffectiveModel reports which model will handle the request. Ollama's 4B
+// Thinking-2507 weights cannot disable reasoning, so off selects Instruct-2507.
+func (b *OpenAI) EffectiveModel(model string, thinking Thinking) string {
+	if isOllamaEndpoint(b.endpoint) && thinking == ThinkingOff {
+		switch model {
+		case "qwen3:4b", "qwen3:4b-thinking", "qwen3:4b-thinking-2507-q4_K_M":
+			return qwen4BInstruct
+		}
+	}
+	return model
+}
+
 func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 type idleConn struct {
@@ -229,6 +243,11 @@ func (b *OpenAI) Send(ctx context.Context, req Request, onText func(string)) Res
 	if err := validateSend(req); err != nil {
 		return fail(err)
 	}
+	req.Model = b.EffectiveModel(req.Model, req.Thinking)
+	instruct := isOllamaEndpoint(b.endpoint) && req.Model == qwen4BInstruct
+	if instruct && req.Thinking == ThinkingOff {
+		req.Thinking = ThinkingAuto // These weights do not have a thinking mode.
+	}
 	payload, err := openAIPayload(req, b.stream, isOllamaEndpoint(b.endpoint))
 	if err != nil {
 		return fail(err)
@@ -254,6 +273,9 @@ func (b *OpenAI) Send(ctx context.Context, req Request, onText func(string)) Res
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		if instruct && response.StatusCode == http.StatusNotFound {
+			return fail(fmt.Errorf("model %s is unavailable; run ollama pull %s", req.Model, qwen4BInstruct))
+		}
 		if payload.ReasoningEffort != "" && (response.StatusCode == http.StatusBadRequest || response.StatusCode == http.StatusUnprocessableEntity) {
 			return fail(fmt.Errorf("OpenAI-compatible request failed (HTTP %d); check thinking support or use /think auto", response.StatusCode))
 		}

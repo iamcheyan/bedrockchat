@@ -280,3 +280,56 @@ func TestOpenAISSECancelClosesResponse(t *testing.T) {
 		t.Fatal("handler did not observe disconnect")
 	}
 }
+
+type ollamaTestTransport func(*http.Request) (*http.Response, error)
+
+func (f ollamaTestTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func TestLocalQwen4BThinkingSelectsWeights(t *testing.T) {
+	for _, tc := range []struct {
+		mode          Thinking
+		model, effort string
+	}{
+		{ThinkingOff, qwen4BInstruct, ""},
+		{ThinkingOn, "qwen3:4b", "low"},
+		{ThinkingAuto, "qwen3:4b", ""},
+	} {
+		t.Run(string(tc.mode), func(t *testing.T) {
+			b := NewOpenAI("http://127.0.0.1:11434"+completionPath, true)
+			b.client.Transport = ollamaTestTransport(func(r *http.Request) (*http.Response, error) {
+				var payload oaPayload
+				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+					t.Fatal(err)
+				}
+				if payload.Model != tc.model || payload.ReasoningEffort != tc.effort || payload.Think != nil || !payload.Stream {
+					t.Fatalf("unexpected request: %+v", payload)
+				}
+				return &http.Response{
+					StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}},
+					Body: io.NopCloser(strings.NewReader("data: {\"choices\":[{\"delta\":{\"content\":\"answer\"}}]}\n\n" +
+						"data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")),
+				}, nil
+			})
+			var streamed strings.Builder
+			got := b.Send(context.Background(), Request{Model: "qwen3:4b", Text: "hi", Thinking: tc.mode, MaxOutput: 64}, func(s string) { streamed.WriteString(s) })
+			if got.Err != nil || got.Text != "answer" || streamed.String() != "answer" {
+				t.Fatalf("result=%+v, streamed=%q", got, streamed.String())
+			}
+		})
+	}
+}
+
+func TestLocalQwen4BInstructMustBeInstalled(t *testing.T) {
+	b := NewOpenAI("http://127.0.0.1:11434"+completionPath, true)
+	calls := 0
+	b.client.Transport = ollamaTestTransport(func(r *http.Request) (*http.Response, error) {
+		calls++
+		return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})
+	got := b.Send(context.Background(), Request{Model: "qwen3:4b", Text: "hi", Thinking: ThinkingOff, MaxOutput: 64}, nil)
+	if calls != 1 || got.Err == nil || !strings.Contains(got.Err.Error(), "ollama pull qwen3:4b-instruct") {
+		t.Fatalf("calls=%d, result=%+v", calls, got)
+	}
+}

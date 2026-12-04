@@ -112,7 +112,16 @@ func run(args []string, in *os.File, out, stderr io.Writer) int {
 			model = last
 		}
 	}
+	var backend chat.Backend
+	if cfg.Provider == "openai" {
+		backend = chat.NewOpenAIWithReadTimeout(cfg.Endpoint, cfg.Stream, cfg.ResponseTimeout)
+	} else {
+		backend = chat.NewBedrock(cfg.Region, cfg.Profile)
+	}
 	if current {
+		if openai, ok := backend.(*chat.OpenAI); ok {
+			model = openai.EffectiveModel(model, cfg.Thinking)
+		}
 		if model != "" {
 			fmt.Fprintln(out, clean(model))
 		}
@@ -127,12 +136,6 @@ func run(args []string, in *os.File, out, stderr io.Writer) int {
 		if saved := p.Language(); saved != "" {
 			lang = saved
 		}
-	}
-	var backend chat.Backend
-	if cfg.Provider == "openai" {
-		backend = chat.NewOpenAIWithReadTimeout(cfg.Endpoint, cfg.Stream, cfg.ResponseTimeout)
-	} else {
-		backend = chat.NewBedrock(cfg.Region, cfg.Profile)
 	}
 	a := &app{cfg: cfg, history: h, prefs: p, lang: lang, backend: backend, out: out, editor: terminal.New(in, out), inputFile: in}
 	a.session = h.New(a.tr("未命名", "Untitled", "無題"), model)
@@ -221,8 +224,18 @@ func (a *app) problem(e error) {
 		a.line(a.tr("错误：", "Error: ", "エラー：") + e.Error())
 	}
 }
+func (a *app) effectiveModel() string {
+	if backend, ok := a.backend.(*chat.OpenAI); ok {
+		return backend.EffectiveModel(a.session.Model, a.cfg.Thinking)
+	}
+	return a.session.Model
+}
+
 func (a *app) showModel() {
-	model := a.session.Model
+	model := a.effectiveModel()
+	if model != a.session.Model {
+		model += " (" + a.session.Model + " · /think off)"
+	}
 	if model == "" {
 		model = a.tr("未设置", "not set", "未設定")
 	}
@@ -354,7 +367,7 @@ func (a *app) dispatch(parts []terminal.Part) bool {
 	if result.Err == nil && result.StopReason == "max_tokens" {
 		a.line(a.tr("已达到输出上限。", "Output token limit reached.", "出力トークン上限に達しました。"))
 	}
-	t := store.Turn{Model: a.session.Model, User: msg, Assistant: result.Text, Usage: result.Usage, Status: status, Timestamp: time.Now().UTC().Format(time.RFC3339Nano)}
+	t := store.Turn{Model: a.effectiveModel(), User: msg, Assistant: result.Text, Usage: result.Usage, Status: status, Timestamp: time.Now().UTC().Format(time.RFC3339Nano)}
 	for _, img := range imgs {
 		t.Attachments = append(t.Attachments, store.Attachment{Name: img.Name, Format: img.Format, Width: img.Width, Height: img.Height, Size: len(img.Data)})
 	}
@@ -739,6 +752,9 @@ func (a *app) command(msg string) bool {
 			break
 		}
 		a.showThinking()
+		if len(args) == 1 {
+			a.showModel()
+		}
 	case "/config":
 		if len(args) != 0 {
 			bad()

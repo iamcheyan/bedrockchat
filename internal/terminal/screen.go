@@ -3,6 +3,7 @@ package terminal
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -66,6 +67,41 @@ func (s *screen) clear() error {
 	moveUp(&b, s.rows-1)
 	s.rows, s.row = 0, 0
 	_, err := io.WriteString(s.out, b.String())
+	return err
+}
+
+// submit replaces the folded draft with its full text in the terminal transcript.
+func (s *screen) submit(cells []cell, label func(cell) string, interactive bool) error {
+	if interactive {
+		hasPaste := slices.ContainsFunc(cells, func(c cell) bool { return c.Paste != nil })
+		if !hasPaste {
+			return s.finish()
+		}
+		if err := s.clear(); err != nil {
+			return err
+		}
+	}
+
+	var b strings.Builder
+	if interactive {
+		b.WriteString(prompt)
+	}
+	for _, c := range cells {
+		switch {
+		case c.Paste != nil:
+			b.WriteString(*c.Paste)
+		case c.Image != nil:
+			b.WriteString(label(c))
+		default:
+			b.WriteString(c.Text)
+		}
+	}
+	b.WriteByte('\n')
+	output := b.String()
+	if interactive {
+		output = strings.ReplaceAll(output, "\n", "\r\n")
+	}
+	_, err := io.WriteString(s.out, output)
 	return err
 }
 
