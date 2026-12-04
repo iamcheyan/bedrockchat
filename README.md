@@ -44,19 +44,19 @@ hanashi --provider openai --model qwen2.5:1.5b
 
 默认连接 `http://localhost:11434/v1/chat/completions`。其他地址可用 `--endpoint` 指定完整 URL；仅回环地址允许 HTTP。兼容端点目前不支持需要 API Key 的服务。只返回非流式 JSON 的服务可在配置中设置 `[openai]` 的 `stream = false`。
 
-[配置示例](config.example.toml)以及既有配置、会话和偏好目录仍兼容 Python 版；默认继续读取 `~/.config/hanashi/config.toml`，状态保存在 `~/.local/state/hanashi` 及兼容端点的独立目录。`--no-history` 不读写历史或上次选择。原 Python 版仍在 [`main`](https://github.com/iamcheyan/hanashi/tree/main)。
+[配置示例](config.example.toml)以及既有配置、会话和偏好目录仍兼容 Python 版；默认继续读取 `~/.config/hanashi/config.toml`，状态保存在 `~/.local/state/hanashi` 及兼容端点的独立目录。`--no-history` 不读写历史或上次选择。Hanashi 只有 Go 版，命令、配置、会话和更新器统一使用 Hanashi 名称。
 
 | 操作 | 命令或按键 |
 |---|---|
 | 发送 / 换行 / 中断 | Enter / Esc 后按 Enter / Ctrl+C |
-| 查看或切换模型 | `/model`、`/model <ID 或别名>` |
+| 查看或切换模型 | `/model`（↑↓ + Enter 选择）、`/model <ID 或别名>` |
 | 查看或切换模型推理 | `/think`、`/think on`、`/think off`、`/think auto` |
 | 粘贴 Windows 截图 | Ctrl+G（需 WSL interop）；本地诊断 `hanashi --check-clipboard` |
 | 删除指定待发图片或文本块 | 对占位符用 Backspace 或 Delete |
 | 多行或长文本粘贴 | 终端普通粘贴；多行或超过 1000 字符会折叠 |
 | 展开粘贴文本继续编辑 | 光标放在文本块前或后，按 Ctrl+X 再 Ctrl+E |
 | 图片文件、列表或移除 | `/image <路径>`、`/image list`、`/image drop [序号或 all]` |
-| 会话记忆 | `/new`、`/history [关键词]`、`/resume <ID>`、`/show`、`/rename`、`/delete`、`/export` |
+| 会话记忆 | `/new`、`/history [关键词]`、`/session`（↑↓ + Enter 选择）、`/resume [ID]`、`/show`、`/rename`、`/delete`（无参数时交互选择）、`/export` |
 | 输入历史 | 方向键、Ctrl+R |
 | 用量与上下文 | `/tokens` 查看实际用量，`/clear` 只清空发送上下文 |
 | 界面语言 | `/lang zh`、`/lang en`、`/lang ja`，也可用 `--lang` |
@@ -97,7 +97,7 @@ hanashi --provider openai --model qwen3-vl:4b --response-timeout 10m
 
 ### 模型推理开关
 
-`/think on` 请求开启扩展推理，`/think off` 请求关闭，`/think auto` 恢复模型默认行为（也是初始默认，不发送额外推理参数）。切换立即影响后续请求并保存到本地偏好，重启后继续使用；不改写 TOML 配置文件。`/think` 或 `/config` 可查看当前模式。启动时用 `hanashi --thinking off`，或在配置的 `[chat]` 中设置 `thinking = "off"` 来固定启动模式；命令行参数优先。
+`/think on` 请求开启扩展推理，`/think off` 请求关闭，`/think auto` 恢复模型默认行为。默认值现在是 **off**，首次启动和没有 `[chat] thinking` 配置时不会主动请求思考。切换立即影响后续请求并保存到本地偏好，重启后继续使用；不改写 TOML 配置文件。`/think` 或 `/config` 可查看当前模式。启动时用 `hanashi --thinking off`，或在配置的 `[chat]` 中设置 `thinking = "off"` 来固定启动模式；命令行参数优先。
 
 - **AWS Bedrock**：支持识别出的 Claude 推理模型，包括 `jp.anthropic.claude-haiku-5-5`。旧版手动推理模型使用 1024 Token 的思考预算，开启时 `--max-output-tokens` 必须大于 1024，例如 2048。不能关闭推理的模型或未识别的模型 ID 会报提示，可用 `auto` 恢复兼容模式。
 - **Ollama / OpenAI 兼容端点**：分别发送 `reasoning_effort: "low"` 或 `"none"`。端点和模型必须支持相应值；例如 Ollama 的 GPT-OSS 会把 `none` 当作低推理而不是完全关闭。端点拒绝参数时，请用 `auto`，程序不会自动重发请求。

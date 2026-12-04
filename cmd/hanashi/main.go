@@ -134,7 +134,7 @@ func run(args []string, in *os.File, out, stderr io.Writer) int {
 	} else {
 		backend = chat.NewBedrock(cfg.Region, cfg.Profile)
 	}
-	a := &app{cfg: cfg, history: h, prefs: p, lang: lang, backend: backend, out: out, editor: terminal.New(in, out)}
+	a := &app{cfg: cfg, history: h, prefs: p, lang: lang, backend: backend, out: out, editor: terminal.New(in, out), inputFile: in}
 	a.session = h.New(a.tr("未命名", "Untitled", "無題"), model)
 	if f, ok := out.(*os.File); ok && term.IsTerminal(int(f.Fd())) && os.Getenv("TERM") != "dumb" {
 		a.color = os.Getenv("NO_COLOR") == ""
@@ -182,6 +182,7 @@ type app struct {
 	backend        chat.Backend
 	out            io.Writer
 	editor         *terminal.Editor
+	inputFile      *os.File
 	draft          []terminal.Part
 	markdown       *glamour.TermRenderer
 	replySize      func() (int, int)
@@ -462,6 +463,58 @@ func count(s string) (int, error) {
 	}
 	return n, nil
 }
+func (a *app) chooseModel() (string, bool) {
+	keys := make([]string, 0, len(a.cfg.Models))
+	for k := range a.cfg.Models {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	if len(keys) == 0 {
+		a.line(a.tr("没有配置模型。", "No configured models.", "設定されたモデルがありません。"))
+		return "", false
+	}
+	options := make([]string, len(keys))
+	for i, k := range keys {
+		options[i] = k + " · " + a.cfg.Models[k].ID
+	}
+	idx, err := terminal.Select(a.inputFile, a.out, a.tr("选择模型（↑↓ + Enter，Esc 取消）", "Choose a model (↑↓ + Enter, Esc cancels)", "モデルを選択（↑↓ + Enter、Esc で取消）"), options)
+	if err != nil || idx < 0 {
+		return "", false
+	}
+	model, err := a.cfg.ResolveModel(keys[idx])
+	if err != nil {
+		a.problem(err)
+		return "", false
+	}
+	return model, true
+}
+
+func (a *app) chooseSession(title, query string) (store.Session, bool) {
+	sessions, err := a.history.List(query)
+	if err != nil {
+		a.problem(err)
+		return store.Session{}, false
+	}
+	if len(sessions) == 0 {
+		a.line(a.tr("没有匹配会话。", "No matching sessions.", "該当する会話はありません。"))
+		return store.Session{}, false
+	}
+	options := make([]string, len(sessions))
+	for i, s := range sessions {
+		options[i] = s.ID[:min(12, len(s.ID))] + " · " + s.Name + " · " + s.Model
+	}
+	idx, err := terminal.Select(a.inputFile, a.out, title, options)
+	if err != nil || idx < 0 {
+		return store.Session{}, false
+	}
+	selected, err := a.history.Load(sessions[idx].ID)
+	if err != nil {
+		a.problem(err)
+		return store.Session{}, false
+	}
+	return selected, true
+}
+
 func (a *app) command(msg string) bool {
 	words, err := splitWords(msg)
 	if err != nil {
@@ -472,6 +525,7 @@ func (a *app) command(msg string) bool {
 		return true
 	}
 	args := words[1:]
+	var e error
 	bad := func() {
 		a.line(a.tr("命令或参数不正确，请查看 /help。", "Unknown command or invalid arguments. See /help.", "コマンドまたは引数が不正です。/help を確認してください。"))
 	}
@@ -483,15 +537,19 @@ func (a *app) command(msg string) bool {
 		bad()
 	case "/model":
 		if len(args) == 0 {
+			model, ok := a.chooseModel()
+			if !ok {
+				break
+			}
+			next := a.session
+			next.Model = model
+			if e = a.history.State(&next); e != nil {
+				a.problem(e)
+				break
+			}
+			a.session = next
+			a.problem(a.history.SaveModel(model))
 			a.showModel()
-			keys := make([]string, 0, len(a.cfg.Models))
-			for k := range a.cfg.Models {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			for _, k := range keys {
-				a.line("  " + k + " · " + a.cfg.Models[k].ID)
-			}
 		} else if len(args) == 1 {
 			model, e := a.cfg.ResolveModel(args[0])
 			if e != nil {
@@ -523,14 +581,22 @@ func (a *app) command(msg string) bool {
 		a.session = s
 		a.draft = nil
 		a.line(s.ID + " · " + s.Name)
-	case "/resume", "/switch":
-		if len(args) != 1 {
+	case "/session", "/resume", "/switch":
+		var s store.Session
+		var ok bool
+		if len(args) == 0 {
+			s, ok = a.chooseSession(a.tr("选择会话", "Choose a session", "会話を選択"), "")
+		} else if len(args) == 1 {
+			s, e = a.history.Load(args[0])
+			ok = e == nil
+			if e != nil {
+				a.problem(e)
+			}
+		} else {
 			bad()
 			break
 		}
-		s, e := a.history.Load(args[0])
-		if e != nil {
-			a.problem(e)
+		if !ok {
 			break
 		}
 		a.session = s
@@ -569,13 +635,21 @@ func (a *app) command(msg string) bool {
 		}
 		a.line(s.Name)
 	case "/delete":
-		if len(args) != 1 {
+		var s store.Session
+		var ok bool
+		if len(args) == 0 {
+			s, ok = a.chooseSession(a.tr("选择要删除的会话", "Choose a session to delete", "削除する会話を選択"), "")
+		} else if len(args) == 1 {
+			s, e = a.history.Load(args[0])
+			ok = e == nil
+			if e != nil {
+				a.problem(e)
+			}
+		} else {
 			bad()
 			break
 		}
-		s, e := a.history.Load(args[0])
-		if e != nil {
-			a.problem(e)
+		if !ok {
 			break
 		}
 		if e = a.history.Delete(s.ID); e != nil {
@@ -680,7 +754,7 @@ func (a *app) command(msg string) bool {
 		}
 		a.line(fmt.Sprintf("max_input_tokens=%d · max_output_tokens=%d · history=%t · save_images=%t · lang=%s", a.cfg.MaxInput, a.cfg.MaxOutput, a.cfg.History, a.cfg.SaveImages, a.lang))
 	case "/help":
-		a.line("/model [ID] · /new [name] · /history [query] · /resume <ID>\n/show [n] · /rename <ID> <name> · /delete <ID> · /clear · /tokens\n/image <path|paste|list|drop|reuse> · /export [path] · /config · /lang [zh|en|ja] · /exit\n/think [on|off|auto]")
+		a.line("/model [ID] · /session [ID] · /new [name] · /history [query] · /resume [ID]\n/show [n] · /rename <ID> <name> · /delete <ID> · /clear · /tokens\n/image <path|paste|list|drop|reuse> · /export [path] · /config · /lang [zh|en|ja] · /exit\n/think [on|off|auto]")
 		a.line(a.tr("Enter 发送 · Esc+Enter 换行 · Ctrl+G 粘贴图片 · Backspace/Delete 删除占位符 · Ctrl+X 再 Ctrl+E 展开粘贴文本 · Ctrl+R 查输入历史", "Enter send · Esc+Enter newline · Ctrl+G paste image · Backspace/Delete remove chip · Ctrl+X then Ctrl+E expand pasted text · Ctrl+R search input history", "Enter 送信 · Esc+Enter 改行 · Ctrl+G 画像貼り付け · Backspace/Delete マーカー削除 · Ctrl+X の後 Ctrl+E で貼り付けを展開 · Ctrl+R 入力履歴検索"))
 	default:
 		bad()

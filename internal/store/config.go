@@ -298,7 +298,7 @@ func parseConfig(raw map[string]any, o Options) (Settings, error) {
 	aws := table("aws", "region", "profile", "model_id")
 	openai := table("openai", "endpoint", "model_id", "stream", "response_timeout")
 	conversation := table("chat", "provider", "max_input_tokens", "max_output_tokens", "system_prompt", "thinking")
-	s.Thinking = chat.Thinking(r.text(prefer(o.Thinking, fallback(conversation, "thinking", "auto")), "chat.thinking", true))
+	s.Thinking = chat.Thinking(r.text(prefer(o.Thinking, fallback(conversation, "thinking", "off")), "chat.thinking", true))
 	if !s.Thinking.Valid() {
 		r.reject("chat.thinking", "expected auto, on, or off")
 	}

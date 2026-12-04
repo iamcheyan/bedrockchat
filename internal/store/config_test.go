@@ -34,7 +34,7 @@ func TestSavedRuntimeChoicesOverrideDefaultsButNotFlags(t *testing.T) {
 		t.Fatalf("explicit state: %+v, %v", explicit, err)
 	}
 	private, err := Load(Options{NoHistory: true})
-	if err != nil || private.Provider != "bedrock" || private.Thinking != "auto" || private.MaxOutput != 1024 {
+	if err != nil || private.Provider != "bedrock" || private.Thinking != "off" || private.MaxOutput != 1024 {
 		t.Fatalf("private state: %+v, %v", private, err)
 	}
 }
@@ -67,7 +67,7 @@ func TestOpenAIResponseTimeoutConfigAndOverride(t *testing.T) {
 func TestThinkingConfigAndOverride(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	for _, tc := range []struct{ config, override, want string }{
-		{"", "", "auto"},
+		{"", "", "off"},
 		{"[chat]\nthinking = 'off'", "", "off"},
 		{"[chat]\nthinking = 'on'", "off", "off"},
 		{"[chat]\nthinking = 'invalid'", "", ""},
