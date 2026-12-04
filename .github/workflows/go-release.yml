@@ -1,13 +1,13 @@
 name: Go build and release
 
 # Keep this workflow on the default branch to register workflow_dispatch, then run:
-# gh workflow run go-release.yml -R iamcheyan/bedrockchat --ref go-rewrite -f bump=patch
-# Only dispatches of the trusted go-rewrite branch publish. Tag pushes and
+# gh workflow run go-release.yml -R iamcheyan/bedrockchat --ref main -f bump=patch
+# Only dispatches of the trusted main branch publish. Tag pushes and
 # release events intentionally do not run this workflow. Keep release tags
 # immutable and permit this workflow's token to create them.
 'on':
   push:
-    branches: [go-rewrite]
+    branches: [main]
   workflow_dispatch:
     inputs:
       bump:
@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'iamcheyan/bedrockchat' && github.ref == 'refs/heads/go-rewrite' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.repository == 'iamcheyan/bedrockchat' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -101,7 +101,7 @@ jobs:
           overwrite: true
 
   release:
-    if: github.repository == 'iamcheyan/bedrockchat' && github.ref == 'refs/heads/go-rewrite' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'iamcheyan/bedrockchat' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -127,8 +127,8 @@ jobs:
         run: |
           repo=iamcheyan/bedrockchat
           [[ "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          [[ "$(gh api "repos/$repo/git/ref/heads/go-rewrite" --jq '.object.sha')" == "$GITHUB_SHA" ]] || {
-            echo 'go-rewrite has advanced; dispatch a fresh release.' >&2
+          [[ "$(gh api "repos/$repo/git/ref/heads/main" --jq '.object.sha')" == "$GITHUB_SHA" ]] || {
+            echo 'main has advanced; dispatch a fresh release.' >&2
             exit 1
           }
           snapshot=$(git ls-remote --refs --tags "https://github.com/$repo.git" 'refs/tags/v*' | LC_ALL=C sort | sha256sum)

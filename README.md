@@ -19,7 +19,7 @@ bedrockchat update
 从源码构建：
 
 ```bash
-git clone -b go-rewrite https://github.com/iamcheyan/bedrockchat.git
+git clone -b main https://github.com/iamcheyan/bedrockchat.git
 cd bedrockchat
 go test ./...
 go build -o ./dist/bedrockchat ./cmd/bedrockchat
@@ -106,10 +106,10 @@ bedrockchat --provider openai --model qwen3-vl:4b --response-timeout 10m
 
 ## 发布
 
-推送 `go-rewrite` 会运行 Go 测试并构建 Linux `amd64` / `arm64`。要正式发版，在 GitHub Actions 运行 **Go release** 并选 `go-rewrite`，指定 `patch`（默认）、`minor` 或 `major`，或用：
+推送 `main` 会运行 Go 测试并构建 Linux `amd64` / `arm64`。要正式发版，在 GitHub Actions 运行 **Go release** 并选 `main`，指定 `patch`（默认）、`minor` 或 `major`，或用：
 
 ```bash
-gh workflow run go-release.yml --ref go-rewrite -f bump=patch
+gh workflow run go-release.yml --ref main -f bump=patch
 ```
 
 工作流自动分配下一个 `vX.Y.Z`，把版本写入二进制并发布两种架构及 `SHA256SUMS`。普通分支推送不会自动成为正式 Release。
