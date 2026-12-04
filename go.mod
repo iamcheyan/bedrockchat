@@ -1,4 +1,4 @@
-module github.com/iamcheyan/bedrockchat
+module github.com/iamcheyan/hanashi
 
 go 1.26.0
 

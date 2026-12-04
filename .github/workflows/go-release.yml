@@ -16,13 +16,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && 'bedrockchat-go-publish' || format('bedrockchat-go-build-{0}', github.run_id) }}
+  group: ${{ github.event_name == 'workflow_dispatch' && 'hanashi-go-publish' || format('hanashi-go-build-{0}', github.run_id) }}
   queue: max
   cancel-in-progress: false
 
 jobs:
   prepare:
-    if: github.repository == 'iamcheyan/bedrockchat' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.repository == 'iamcheyan/hanashi' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -34,7 +34,7 @@ jobs:
         env:
           BUMP: ${{ inputs.bump }}
         run: |
-          git ls-remote --refs --tags https://github.com/iamcheyan/bedrockchat.git 'refs/tags/v*' | LC_ALL=C sort > "$RUNNER_TEMP/release-refs"
+          git ls-remote --refs --tags https://github.com/iamcheyan/hanashi.git 'refs/tags/v*' | LC_ALL=C sort > "$RUNNER_TEMP/release-refs"
           python3 - "$BUMP" "$RUNNER_TEMP/release-refs" <<'PY' >> "$GITHUB_OUTPUT"
           import hashlib
           import pathlib
@@ -56,7 +56,7 @@ jobs:
 
   build:
     needs: prepare
-    if: github.repository == 'iamcheyan/bedrockchat' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.repository == 'iamcheyan/hanashi' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -92,24 +92,24 @@ jobs:
             go vet ./...
           fi
           mkdir dist
-          asset="bedrockchat-${TARGET_OS}-${TARGET_ARCH}${TARGET_EXT}"
+          asset="hanashi-${TARGET_OS}-${TARGET_ARCH}${TARGET_EXT}"
           GOOS="$TARGET_OS" GOARCH="$TARGET_ARCH" go build -mod=readonly -trimpath \
-            -ldflags="-s -w -X main.version=$VERSION" -o "dist/$asset" ./cmd/bedrockchat
+            -ldflags="-s -w -X main.version=$VERSION" -o "dist/$asset" ./cmd/hanashi
           size=$(stat -c %s "dist/$asset")
           test "$size" -ge 4096 && test "$size" -le $((128 * 1024 * 1024))
           if [[ "$TARGET_OS/$TARGET_ARCH" == linux/amd64 ]]; then
-            test "$(dist/$asset --version)" = "bedrockchat $VERSION"
+            test "$(dist/$asset --version)" = "hanashi $VERSION"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: bedrockchat-${{ matrix.os }}-${{ matrix.arch }}-${{ github.sha }}
+          name: hanashi-${{ matrix.os }}-${{ matrix.arch }}-${{ github.sha }}
           path: dist/
           if-no-files-found: error
           overwrite: true
 
   release:
     needs: [prepare, build]
-    if: github.repository == 'iamcheyan/bedrockchat' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'iamcheyan/hanashi' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -117,7 +117,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: bedrockchat-*-${{ github.sha }}
+          pattern: hanashi-*-${{ github.sha }}
           path: dist
           merge-multiple: true
       - name: Verify and create checksums
@@ -126,20 +126,20 @@ jobs:
         run: |
           set -euo pipefail
           expected=(
-            bedrockchat-linux-amd64
-            bedrockchat-linux-arm64
-            bedrockchat-windows-amd64.exe
-            bedrockchat-windows-arm64.exe
-            bedrockchat-darwin-amd64
-            bedrockchat-darwin-arm64
+            hanashi-linux-amd64
+            hanashi-linux-arm64
+            hanashi-windows-amd64.exe
+            hanashi-windows-arm64.exe
+            hanashi-darwin-amd64
+            hanashi-darwin-arm64
           )
           for asset in "${expected[@]}"; do
             test -f "$asset"
             size=$(stat -c %s "$asset")
             test "$size" -ge 4096 && test "$size" -le $((128 * 1024 * 1024))
           done
-          test "$(find . -maxdepth 1 -type f -name 'bedrockchat-*' | wc -l)" -eq "${#expected[@]}"
-          chmod 755 bedrockchat-linux-amd64 bedrockchat-linux-arm64
+          test "$(find . -maxdepth 1 -type f -name 'hanashi-*' | wc -l)" -eq "${#expected[@]}"
+          chmod 755 hanashi-linux-amd64 hanashi-linux-arm64
           sha256sum "${expected[@]}" > SHA256SUMS
           sha256sum -c SHA256SUMS
       - name: Reserve exact-SHA tag and publish as latest
@@ -150,7 +150,7 @@ jobs:
           TAG_SNAPSHOT: ${{ needs.prepare.outputs.tag_snapshot }}
         run: |
           set -euo pipefail
-          repo=iamcheyan/bedrockchat
+          repo=iamcheyan/hanashi
           [[ "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           [[ "$(gh api "repos/$repo/git/ref/heads/main" --jq '.object.sha')" == "$GITHUB_SHA" ]]
           snapshot=$(git ls-remote --refs --tags "https://github.com/$repo.git" 'refs/tags/v*' | LC_ALL=C sort | sha256sum)
@@ -159,6 +159,6 @@ jobs:
           test "$created" = "$GITHUB_SHA"
           gh release create "$VERSION" --repo "$repo" --verify-tag --target "$GITHUB_SHA" --latest \
             --title "$VERSION" --notes "Linux, Windows, and macOS amd64/arm64 builds from commit $GITHUB_SHA." \
-            dist/bedrockchat-linux-amd64 dist/bedrockchat-linux-arm64 \
-            dist/bedrockchat-windows-amd64.exe dist/bedrockchat-windows-arm64.exe \
-            dist/bedrockchat-darwin-amd64 dist/bedrockchat-darwin-arm64 dist/SHA256SUMS
+            dist/hanashi-linux-amd64 dist/hanashi-linux-arm64 \
+            dist/hanashi-windows-amd64.exe dist/hanashi-windows-arm64.exe \
+            dist/hanashi-darwin-amd64 dist/hanashi-darwin-arm64 dist/SHA256SUMS

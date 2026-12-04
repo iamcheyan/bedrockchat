@@ -1,4 +1,4 @@
-// Package store manages local settings and conversations in the legacy bedrock-chat layout.
+// Package store manages local settings and conversations in the legacy hanashi layout.
 package store
 
 import (
@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/BurntSushi/toml"
-	"github.com/iamcheyan/bedrockchat/internal/chat"
+	"github.com/iamcheyan/hanashi/internal/chat"
 )
 
 // Options holds command-line overrides. Empty strings and zero limits are unset.
@@ -125,7 +125,7 @@ func xdgDir(key, fallback string) (string, error) {
 		}
 		base = filepath.Join(home, fallback)
 	}
-	return filepath.Join(base, "bedrock-chat"), nil
+	return filepath.Join(base, "hanashi"), nil
 }
 
 func readConfig(path string) (map[string]any, error) {

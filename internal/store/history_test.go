@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/iamcheyan/bedrockchat/internal/chat"
+	"github.com/iamcheyan/hanashi/internal/chat"
 )
 
 const legacyID = "abc11100000000000000000000000000"

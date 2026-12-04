@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/iamcheyan/bedrockchat/internal/chat"
+	"github.com/iamcheyan/hanashi/internal/chat"
 )
 
 func TestDeleteRejectsWorkingDirectoryAsHistoryRoot(t *testing.T) {

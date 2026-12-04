@@ -1,4 +1,4 @@
-// Package update installs verified binaries from the latest stable bedrockchat release.
+// Package update installs verified binaries from the latest stable hanashi release.
 package update
 
 import (

@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	repository     = "iamcheyan/bedrockchat"
+	repository     = "iamcheyan/hanashi"
 	latestURL      = "https://api.github.com/repos/" + repository + "/releases/latest"
 	downloadPrefix = "https://github.com/" + repository + "/releases/download/"
 	checksumsName  = "SHA256SUMS"

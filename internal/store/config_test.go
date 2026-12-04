@@ -91,7 +91,7 @@ func TestLoadLegacyConfig(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "relative-ignored")
 	state := filepath.Join(home, "state")
 	t.Setenv("XDG_STATE_HOME", state)
-	path := filepath.Join(home, ".config", "bedrock-chat", "config.toml")
+	path := filepath.Join(home, ".config", "hanashi", "config.toml")
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -125,8 +125,8 @@ language = "ja"
 	if got.Provider != "openai" || got.Endpoint != "https://example.com/v1/chat/completions" || got.Stream ||
 		got.Region != "us-west-2" || got.Profile != "work" || got.Model != "example/model:latest" || got.Language != "ja" ||
 		got.System != "hello" || got.MaxInput != 314 || got.MaxOutput != 200 || got.MaxEdge != 1568 || got.MaxBytes != 1500000 ||
-		!got.History || !got.SaveImages || got.StateDir != filepath.Join(state, "bedrock-chat") ||
-		got.ConversationDir != filepath.Join(state, "bedrock-chat-openai-23269077e6e4e6e463ef9118") {
+		!got.History || !got.SaveImages || got.StateDir != filepath.Join(state, "hanashi") ||
+		got.ConversationDir != filepath.Join(state, "hanashi-openai-23269077e6e4e6e463ef9118") {
 		t.Fatalf("settings: %+v", got)
 	}
 	m := got.ModelInfo(got.Model)

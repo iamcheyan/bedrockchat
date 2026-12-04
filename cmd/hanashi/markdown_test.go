@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/iamcheyan/bedrockchat/internal/chat"
-	"github.com/iamcheyan/bedrockchat/internal/store"
-	"github.com/iamcheyan/bedrockchat/internal/terminal"
+	"github.com/iamcheyan/hanashi/internal/chat"
+	"github.com/iamcheyan/hanashi/internal/store"
+	"github.com/iamcheyan/hanashi/internal/terminal"
 	"github.com/rivo/uniseg"
 )
 

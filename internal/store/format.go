@@ -11,7 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/iamcheyan/bedrockchat/internal/chat"
+	"github.com/iamcheyan/hanashi/internal/chat"
 )
 
 // The wire types preserve Python's field names, nulls and required fields

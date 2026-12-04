@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/iamcheyan/bedrockchat/internal/chat"
-	"github.com/iamcheyan/bedrockchat/internal/store"
-	"github.com/iamcheyan/bedrockchat/internal/terminal"
+	"github.com/iamcheyan/hanashi/internal/chat"
+	"github.com/iamcheyan/hanashi/internal/store"
+	"github.com/iamcheyan/hanashi/internal/terminal"
 )
 
 type testBackend struct{ requests []chat.Request }
@@ -170,7 +170,7 @@ func TestVersionAndCurrentModelDoNotNeedTerminal(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	var out, err bytes.Buffer
-	if code := run([]string{"--version"}, nil, &out, &err); code != 0 || out.String() != "bedrockchat "+version+"\n" {
+	if code := run([]string{"--version"}, nil, &out, &err); code != 0 || out.String() != "hanashi "+version+"\n" {
 		t.Fatalf("version: %d, %s, %s", code, &out, &err)
 	}
 	out.Reset()

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/iamcheyan/bedrockchat/internal/chat"
+	"github.com/iamcheyan/hanashi/internal/chat"
 	"golang.org/x/image/draw"
 )
 

@@ -43,10 +43,10 @@ func fixtureELF(machine elf.Machine) []byte {
 	return b
 }
 
-const fixtureReleaseURL = "https://api.github.com/repos/iamcheyan/bedrockchat/releases/latest"
+const fixtureReleaseURL = "https://api.github.com/repos/iamcheyan/hanashi/releases/latest"
 
 func fixtureAssetURL(tag, name string) string {
-	return "https://github.com/iamcheyan/bedrockchat/releases/download/" + tag + "/" + name
+	return "https://github.com/iamcheyan/hanashi/releases/download/" + tag + "/" + name
 }
 
 type transportFunc func(*http.Request) (*http.Response, error)
@@ -58,7 +58,7 @@ func TestUpdate(t *testing.T) {
 	if machine == elf.EM_NONE {
 		t.Skip("updater supports amd64 and arm64")
 	}
-	name := "bedrockchat-linux-" + runtime.GOARCH
+	name := "hanashi-linux-" + runtime.GOARCH
 	for _, tc := range []struct {
 		name, current, tag    string
 		draft, prerelease     bool
@@ -138,7 +138,7 @@ func TestUpdate(t *testing.T) {
 			if err := os.Chmod(dir, 0700); err != nil {
 				t.Fatal(err)
 			}
-			path := filepath.Join(dir, "bedrockchat")
+			path := filepath.Join(dir, "hanashi")
 			if err := os.WriteFile(path, []byte("old"), 0750); err != nil {
 				t.Fatal(err)
 			}

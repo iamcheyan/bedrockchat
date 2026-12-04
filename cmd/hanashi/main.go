@@ -15,11 +15,11 @@ import (
 	"time"
 
 	"github.com/charmbracelet/glamour"
-	"github.com/iamcheyan/bedrockchat/internal/chat"
-	"github.com/iamcheyan/bedrockchat/internal/images"
-	"github.com/iamcheyan/bedrockchat/internal/store"
-	"github.com/iamcheyan/bedrockchat/internal/terminal"
-	"github.com/iamcheyan/bedrockchat/internal/update"
+	"github.com/iamcheyan/hanashi/internal/chat"
+	"github.com/iamcheyan/hanashi/internal/images"
+	"github.com/iamcheyan/hanashi/internal/store"
+	"github.com/iamcheyan/hanashi/internal/terminal"
+	"github.com/iamcheyan/hanashi/internal/update"
 	"golang.org/x/term"
 )
 
@@ -30,7 +30,7 @@ func main() { os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)) }
 func run(args []string, in *os.File, out, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "update" {
 		if len(args) != 1 {
-			fmt.Fprintln(stderr, "Usage: bedrockchat update")
+			fmt.Fprintln(stderr, "Usage: hanashi update")
 			return 2
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -44,7 +44,7 @@ func run(args []string, in *os.File, out, stderr io.Writer) int {
 	var opt store.Options
 	var showVersion, clipboard, current bool
 	var saveImages, stream bool
-	flags := flag.NewFlagSet("bedrockchat", flag.ContinueOnError)
+	flags := flag.NewFlagSet("hanashi", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.StringVar(&opt.ConfigPath, "config", "", "TOML config file")
 	flags.StringVar(&opt.Provider, "provider", "", "bedrock or openai")
@@ -65,7 +65,7 @@ func run(args []string, in *os.File, out, stderr io.Writer) int {
 	flags.BoolVar(&current, "current-model", false, "print the effective model and exit")
 	flags.BoolVar(&showVersion, "version", false, "print version and exit")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: bedrockchat [options] | bedrockchat update")
+		fmt.Fprintln(stderr, "Usage: hanashi [options] | hanashi update")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -87,7 +87,7 @@ func run(args []string, in *os.File, out, stderr io.Writer) int {
 		return 2
 	}
 	if showVersion {
-		fmt.Fprintln(out, "bedrockchat", version)
+		fmt.Fprintln(out, "hanashi", version)
 		return 0
 	}
 	cfg, err := store.Load(opt)
@@ -119,7 +119,7 @@ func run(args []string, in *os.File, out, stderr io.Writer) int {
 		return 0
 	}
 	if !term.IsTerminal(int(in.Fd())) {
-		fmt.Fprintln(stderr, "bedrockchat requires an interactive terminal")
+		fmt.Fprintln(stderr, "hanashi requires an interactive terminal")
 		return 1
 	}
 	lang := cfg.Language
@@ -153,7 +153,7 @@ func run(args []string, in *os.File, out, stderr io.Writer) int {
 		return fmt.Sprintf(a.tr("[粘贴 #%d · %d 行]", "[Pasted #%d · %d lines]", "[貼り付け #%d · %d 行]"), number, lines)
 	}
 	a.rememberStartup(opt)
-	a.line("bedrockchat · /help")
+	a.line("hanashi · /help")
 	a.showModel()
 	for {
 		parts, e := a.editor.Read(a.draft, a.paste, func(e error) { a.problem(e) })
@@ -632,7 +632,7 @@ func (a *app) command(msg string) bool {
 			bad()
 			break
 		}
-		p := "bedrock-chat-" + a.session.ID[:min(len(a.session.ID), 12)] + ".md"
+		p := "hanashi-" + a.session.ID[:min(len(a.session.ID), 12)] + ".md"
 		if len(args) == 1 {
 			p = expandPath(args[0])
 		}

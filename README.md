@@ -1,17 +1,17 @@
-# bedrockchat · Go 版
+# hanashi · Go 版
 
-面向 Linux / WSL2 的终端模型聊天工具。输入框只显示 `›`，没有 `You` 标签和底部提示栏。启动时显示当前模型；聊天内用 `/model` 查看，或在脚本中运行 `bedrockchat --current-model`（不会调用模型）。支持颜色的终端会用灰色显示状态、用量和其他程序提示。回复边生成边渲染成多行 Markdown，超过一屏时预览跟随末尾，完成后在终端滚动记录中保留一份完整成稿。支持标题、列表、表格、引用和代码语法高亮。历史保留原始 Markdown，`/show` 用相同方式渲染。`NO_COLOR=1` 只关颜色，仍保留 Markdown 排版；重定向输出或在 `TERM=dumb` 下运行时，直接流式输出原始 Markdown。
+面向 Linux / WSL2 的终端模型聊天工具。输入框只显示 `›`，没有 `You` 标签和底部提示栏。启动时显示当前模型；聊天内用 `/model` 查看，或在脚本中运行 `hanashi --current-model`（不会调用模型）。支持颜色的终端会用灰色显示状态、用量和其他程序提示。回复边生成边渲染成多行 Markdown，超过一屏时预览跟随末尾，完成后在终端滚动记录中保留一份完整成稿。支持标题、列表、表格、引用和代码语法高亮。历史保留原始 Markdown，`/show` 用相同方式渲染。`NO_COLOR=1` 只关颜色，仍保留 Markdown 排版；重定向输出或在 `TERM=dumb` 下运行时，直接流式输出原始 Markdown。
 
 ## 安装与升级
 
-从 [GitHub Releases](https://github.com/iamcheyan/bedrockchat/releases/latest) 下载与你的系统和架构匹配的二进制，以及 `SHA256SUMS`。当前发布 Linux、Windows、macOS 的 amd64 和 arm64 构建。在下载目录中先验证文件，再安装到用户目录，例如：
+从 [GitHub Releases](https://github.com/iamcheyan/hanashi/releases/latest) 下载与你的系统和架构匹配的二进制，以及 `SHA256SUMS`。当前发布 Linux、Windows、macOS 的 amd64 和 arm64 构建。在下载目录中先验证文件，再安装到用户目录，例如：
 
 ```bash
-asset=bedrockchat-linux-amd64 # 按系统选择 bedrockchat-{linux,windows,darwin}-{amd64,arm64}[.exe]
+asset=hanashi-linux-amd64 # 按系统选择 hanashi-{linux,windows,darwin}-{amd64,arm64}[.exe]
 awk -v f="$asset" '$2 == f { print }' SHA256SUMS | sha256sum --check - &&
-  install -D -m 755 "$asset" "$HOME/.local/bin/bedrockchat"
-bedrockchat --version
-bedrockchat update
+  install -D -m 755 "$asset" "$HOME/.local/bin/hanashi"
+hanashi --version
+hanashi update
 ```
 
 确保 `~/.local/bin` 在 `PATH` 中。`update` 仅在主动运行时联网，从本仓库的最新正式 Release 选择当前架构，校验后替换当前 Go 可执行文件。不要用它更新 Python 版或包管理器托管的文件；首次从 Python 迁移时请先安装上述 Go 二进制。
@@ -19,10 +19,10 @@ bedrockchat update
 从源码构建：
 
 ```bash
-git clone -b main https://github.com/iamcheyan/bedrockchat.git
-cd bedrockchat
+git clone -b main https://github.com/iamcheyan/hanashi.git
+cd hanashi
 go test ./...
-go build -o ./dist/bedrockchat ./cmd/bedrockchat
+go build -o ./dist/hanashi ./cmd/hanashi
 ```
 
 ## 使用
@@ -31,7 +31,7 @@ Bedrock 仍是默认后端。已有 AWS 配置时，例如：
 
 ```bash
 aws sso login --profile work-sso
-bedrockchat --profile work-sso --region us-east-1 --model amazon.nova-lite-v1:0
+hanashi --profile work-sso --region us-east-1 --model amazon.nova-lite-v1:0
 ```
 
 如果提示 `AWS profile not found`，可用 `aws configure list-profiles` 核对名称，并用 `--profile <名称>` 明确选择。未明确设置时，若 `AWS_DEFAULT_PROFILE` 和 `AWS_PROFILE` 同时存在，普通 profile 选择沿用 Python 版的优先级，先取 `AWS_DEFAULT_PROFILE`。显式指定的 profile 不存在时会报错，不会回退到其他 profile。
@@ -39,19 +39,19 @@ bedrockchat --profile work-sso --region us-east-1 --model amazon.nova-lite-v1:0
 若使用本机 Ollama，在服务已启动并下载模型后运行：
 
 ```bash
-bedrockchat --provider openai --model qwen2.5:1.5b
+hanashi --provider openai --model qwen2.5:1.5b
 ```
 
 默认连接 `http://localhost:11434/v1/chat/completions`。其他地址可用 `--endpoint` 指定完整 URL；仅回环地址允许 HTTP。兼容端点目前不支持需要 API Key 的服务。只返回非流式 JSON 的服务可在配置中设置 `[openai]` 的 `stream = false`。
 
-[配置示例](config.example.toml)以及既有配置、会话和偏好目录仍兼容 Python 版；默认继续读取 `~/.config/bedrock-chat/config.toml`，状态保存在 `~/.local/state/bedrock-chat` 及兼容端点的独立目录。`--no-history` 不读写历史或上次选择。原 Python 版仍在 [`main`](https://github.com/iamcheyan/bedrockchat/tree/main)。
+[配置示例](config.example.toml)以及既有配置、会话和偏好目录仍兼容 Python 版；默认继续读取 `~/.config/hanashi/config.toml`，状态保存在 `~/.local/state/hanashi` 及兼容端点的独立目录。`--no-history` 不读写历史或上次选择。原 Python 版仍在 [`main`](https://github.com/iamcheyan/hanashi/tree/main)。
 
 | 操作 | 命令或按键 |
 |---|---|
 | 发送 / 换行 / 中断 | Enter / Esc 后按 Enter / Ctrl+C |
 | 查看或切换模型 | `/model`、`/model <ID 或别名>` |
 | 查看或切换模型推理 | `/think`、`/think on`、`/think off`、`/think auto` |
-| 粘贴 Windows 截图 | Ctrl+G（需 WSL interop）；本地诊断 `bedrockchat --check-clipboard` |
+| 粘贴 Windows 截图 | Ctrl+G（需 WSL interop）；本地诊断 `hanashi --check-clipboard` |
 | 删除指定待发图片或文本块 | 对占位符用 Backspace 或 Delete |
 | 多行或长文本粘贴 | 终端普通粘贴；多行或超过 1000 字符会折叠 |
 | 展开粘贴文本继续编辑 | 光标放在文本块前或后，按 Ctrl+X 再 Ctrl+E |
@@ -67,7 +67,7 @@ bedrockchat --provider openai --model qwen2.5:1.5b
 
 优先级是 **本次命令行参数 → 上次保存的选择 → TOML 配置 → 默认值**。模型按后端/端点分别记忆；语言与其他运行偏好在本机共享。图片缩放、系统提示词、价格等配置仍直接保存在 TOML 中，不复制聊天内容或 AWS 凭证。
 
-运行偏好位于状态目录的 `runtime-preferences.json`（默认 `~/.local/state/bedrock-chat/runtime-preferences.json`），权限为 `0600`；不会改写配置文件。删除这个文件即可恢复为 TOML/默认设置，模型和语言仍使用各自的旧偏好文件。`--help`、`--version`、`--current-model`、`--check-clipboard` 和 `update` 不会保存本次选项。
+运行偏好位于状态目录的 `runtime-preferences.json`（默认 `~/.local/state/hanashi/runtime-preferences.json`），权限为 `0600`；不会改写配置文件。删除这个文件即可恢复为 TOML/默认设置，模型和语言仍使用各自的旧偏好文件。`--help`、`--version`、`--current-model`、`--check-clipboard` 和 `update` 不会保存本次选项。
 
 `--no-history` 或 `[history] enabled = false` 仍是临时模式，不加载或保存这些偏好，也不会覆盖旧选择。可以用 `--stream=false` / `--stream=true` 切换并记住兼容后端是否流式输出，用 `--save-images=false` / `--save-images=true` 切换并记住图片保存开关；`--no-save-images` 等同于关闭图片保存。历史开关本身不自动记忆，以免一次临时会话永久关闭保存。
 
@@ -90,14 +90,14 @@ Qwen3-VL 等本地模型可能需要较长时间加载权重或编码图片。�
 例如，在 Ollama 已运行并下载模型后：
 
 ```bash
-bedrockchat --provider openai --model qwen3-vl:4b --response-timeout 10m
+hanashi --provider openai --model qwen3-vl:4b --response-timeout 10m
 ```
 
 也可在配置文件 `[openai]` 下设置 `response_timeout = "10m"`（支持 1 秒至 1 小时）；`/config` 会显示有效值。命令行参数优先。若仍超时，检查 Ollama 服务是否仍在加载或推理，以及内存、显存是否足够；先试一张较小的图片，或在服务支持时用 `/think off` 降低推理耗时。当前开发环境没有运行真实 Qwen3-VL，慢响应路径使用本地 HTTP 模拟服务验证。
 
 ### 模型推理开关
 
-`/think on` 请求开启扩展推理，`/think off` 请求关闭，`/think auto` 恢复模型默认行为（也是初始默认，不发送额外推理参数）。切换立即影响后续请求并保存到本地偏好，重启后继续使用；不改写 TOML 配置文件。`/think` 或 `/config` 可查看当前模式。启动时用 `bedrockchat --thinking off`，或在配置的 `[chat]` 中设置 `thinking = "off"` 来固定启动模式；命令行参数优先。
+`/think on` 请求开启扩展推理，`/think off` 请求关闭，`/think auto` 恢复模型默认行为（也是初始默认，不发送额外推理参数）。切换立即影响后续请求并保存到本地偏好，重启后继续使用；不改写 TOML 配置文件。`/think` 或 `/config` 可查看当前模式。启动时用 `hanashi --thinking off`，或在配置的 `[chat]` 中设置 `thinking = "off"` 来固定启动模式；命令行参数优先。
 
 - **AWS Bedrock**：支持识别出的 Claude 推理模型，包括 `jp.anthropic.claude-haiku-5-5`。旧版手动推理模型使用 1024 Token 的思考预算，开启时 `--max-output-tokens` 必须大于 1024，例如 2048。不能关闭推理的模型或未识别的模型 ID 会报提示，可用 `auto` 恢复兼容模式。
 - **Ollama / OpenAI 兼容端点**：分别发送 `reasoning_effort: "low"` 或 `"none"`。端点和模型必须支持相应值；例如 Ollama 的 GPT-OSS 会把 `none` 当作低推理而不是完全关闭。端点拒绝参数时，请用 `auto`，程序不会自动重发请求。
