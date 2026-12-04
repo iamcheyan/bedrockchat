@@ -1,10 +1,5 @@
 name: Go build and release
 
-# Keep this workflow on the default branch to register workflow_dispatch, then run:
-# gh workflow run go-release.yml -R iamcheyan/bedrockchat --ref main -f bump=patch
-# Only dispatches of the trusted main branch publish. Tag pushes and
-# release events intentionally do not run this workflow. Keep release tags
-# immutable and permit this workflow's token to create them.
 'on':
   push:
     branches: [main]
@@ -20,40 +15,25 @@ name: Go build and release
 permissions:
   contents: read
 
-# Serialize the complete release sequence (read tags, build, publish). Push
-# builds each get their own group and never cancel another run.
 concurrency:
   group: ${{ github.event_name == 'workflow_dispatch' && 'bedrockchat-go-publish' || format('bedrockchat-go-build-{0}', github.run_id) }}
   queue: max
   cancel-in-progress: false
 
 jobs:
-  build:
+  prepare:
     if: github.repository == 'iamcheyan/bedrockchat' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag_snapshot: ${{ steps.version.outputs.tag_snapshot }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version-file: go.mod
       - name: Select version from remote tags
         id: version
         shell: bash
         env:
           BUMP: ${{ inputs.bump }}
         run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            echo 'version=dev' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           git ls-remote --refs --tags https://github.com/iamcheyan/bedrockchat.git 'refs/tags/v*' | LC_ALL=C sort > "$RUNNER_TEMP/release-refs"
           python3 - "$BUMP" "$RUNNER_TEMP/release-refs" <<'PY' >> "$GITHUB_OUTPUT"
           import hashlib
@@ -68,80 +48,117 @@ jobs:
           for line in snapshot.splitlines():
               if match := re.fullmatch(exact, line.split(b'\t', 1)[1]):
                   base = max(base, tuple(map(int, match.groups())))
-          inc = ('major', 'minor', 'patch').index(bump)
+          inc = ('major', 'minor', 'patch').index(bump or 'patch')
           version = (*base[:inc], base[inc] + 1, *(0,) * (2 - inc))
           print('version=v' + '.'.join(map(str, version)))
           print('tag_snapshot=' + hashlib.sha256(snapshot).hexdigest())
           PY
-      - name: Test and build Linux binaries
+
+  build:
+    needs: prepare
+    if: github.repository == 'iamcheyan/bedrockchat' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: linux, arch: amd64 }
+          - { os: linux, arch: arm64 }
+          - { os: windows, arch: amd64, ext: .exe }
+          - { os: windows, arch: arm64, ext: .exe }
+          - { os: darwin, arch: amd64 }
+          - { os: darwin, arch: arm64 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Test source and build target
         shell: bash
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TARGET_OS: ${{ matrix.os }}
+          TARGET_ARCH: ${{ matrix.arch }}
+          TARGET_EXT: ${{ matrix.ext }}
           CGO_ENABLED: '0'
           GOTOOLCHAIN: local
         run: |
-          go test -mod=readonly ./...
+          if [[ "$TARGET_OS/$TARGET_ARCH" == linux/amd64 ]]; then
+            go test -mod=readonly ./...
+            go vet ./...
+          fi
           mkdir dist
-          for arch in amd64 arm64; do
-            binary="dist/bedrockchat-linux-$arch"
-            GOOS=linux GOARCH="$arch" go build -mod=readonly -trimpath \
-              -ldflags="-s -w -X main.version=$VERSION" -o "$binary" ./cmd/bedrockchat
-            size=$(stat -c %s "$binary")
-            test "$size" -ge 4096 && test "$size" -le $((128 * 1024 * 1024)) || exit 1
-          done
-          test "$(dist/bedrockchat-linux-amd64 --version)" = "bedrockchat $VERSION"
-          (cd dist && sha256sum bedrockchat-linux-amd64 bedrockchat-linux-arm64 > SHA256SUMS)
+          asset="bedrockchat-${TARGET_OS}-${TARGET_ARCH}${TARGET_EXT}"
+          GOOS="$TARGET_OS" GOARCH="$TARGET_ARCH" go build -mod=readonly -trimpath \
+            -ldflags="-s -w -X main.version=$VERSION" -o "dist/$asset" ./cmd/bedrockchat
+          size=$(stat -c %s "dist/$asset")
+          test "$size" -ge 4096 && test "$size" -le $((128 * 1024 * 1024))
+          if [[ "$TARGET_OS/$TARGET_ARCH" == linux/amd64 ]]; then
+            test "$(dist/$asset --version)" = "bedrockchat $VERSION"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: bedrockchat-linux-${{ github.sha }}
-          # Actions artifacts may strip execute bits; after downloading, chmod
-          # the binary to 0755 before running it (SHA256SUMS covers bytes only).
+          name: bedrockchat-${{ matrix.os }}-${{ matrix.arch }}-${{ github.sha }}
           path: dist/
           if-no-files-found: error
           overwrite: true
 
   release:
+    needs: [prepare, build]
     if: github.repository == 'iamcheyan/bedrockchat' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
-    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      # No source checkout or execution of built binaries in the write job.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: bedrockchat-linux-${{ github.sha }}
+          pattern: bedrockchat-*-${{ github.sha }}
           path: dist
-      - name: Verify release files
+          merge-multiple: true
+      - name: Verify and create checksums
         shell: bash
         working-directory: dist
         run: |
-          sha256sum bedrockchat-linux-amd64 bedrockchat-linux-arm64 | cmp - SHA256SUMS
+          set -euo pipefail
+          expected=(
+            bedrockchat-linux-amd64
+            bedrockchat-linux-arm64
+            bedrockchat-windows-amd64.exe
+            bedrockchat-windows-arm64.exe
+            bedrockchat-darwin-amd64
+            bedrockchat-darwin-arm64
+          )
+          for asset in "${expected[@]}"; do
+            test -f "$asset"
+            size=$(stat -c %s "$asset")
+            test "$size" -ge 4096 && test "$size" -le $((128 * 1024 * 1024))
+          done
+          test "$(find . -maxdepth 1 -type f -name 'bedrockchat-*' | wc -l)" -eq "${#expected[@]}"
+          chmod 755 bedrockchat-linux-amd64 bedrockchat-linux-arm64
+          sha256sum "${expected[@]}" > SHA256SUMS
+          sha256sum -c SHA256SUMS
       - name: Reserve exact-SHA tag and publish as latest
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
-          TAG_SNAPSHOT: ${{ needs.build.outputs.tag_snapshot }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG_SNAPSHOT: ${{ needs.prepare.outputs.tag_snapshot }}
         run: |
+          set -euo pipefail
           repo=iamcheyan/bedrockchat
           [[ "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          [[ "$(gh api "repos/$repo/git/ref/heads/main" --jq '.object.sha')" == "$GITHUB_SHA" ]] || {
-            echo 'main has advanced; dispatch a fresh release.' >&2
-            exit 1
-          }
+          [[ "$(gh api "repos/$repo/git/ref/heads/main" --jq '.object.sha')" == "$GITHUB_SHA" ]]
           snapshot=$(git ls-remote --refs --tags "https://github.com/$repo.git" 'refs/tags/v*' | LC_ALL=C sort | sha256sum)
-          [[ "${snapshot%% *}" == "$TAG_SNAPSHOT" ]] || {
-            echo 'Repository tags changed since the build; dispatch a fresh release.' >&2
-            exit 1
-          }
-          # Atomic create-only operation: never publish against someone else's tag.
-          created=$(gh api "repos/$repo/git/refs" --method POST \
-            -f ref="refs/tags/$VERSION" -f sha="$GITHUB_SHA" --jq '.object.sha')
+          [[ "${snapshot%% *}" == "$TAG_SNAPSHOT" ]]
+          created=$(gh api "repos/$repo/git/refs" --method POST -f ref="refs/tags/$VERSION" -f sha="$GITHUB_SHA" --jq '.object.sha')
           test "$created" = "$GITHUB_SHA"
-          # If publication fails, inspect the reserved tag and any draft; do not
-          # overwrite either automatically. A fresh dispatch derives a new tag.
           gh release create "$VERSION" --repo "$repo" --verify-tag --target "$GITHUB_SHA" --latest \
-            --title "$VERSION" --notes "Linux amd64 and arm64 builds from commit $GITHUB_SHA." \
-            dist/bedrockchat-linux-amd64 dist/bedrockchat-linux-arm64 dist/SHA256SUMS
+            --title "$VERSION" --notes "Linux, Windows, and macOS amd64/arm64 builds from commit $GITHUB_SHA." \
+            dist/bedrockchat-linux-amd64 dist/bedrockchat-linux-arm64 \
+            dist/bedrockchat-windows-amd64.exe dist/bedrockchat-windows-arm64.exe \
+            dist/bedrockchat-darwin-amd64 dist/bedrockchat-darwin-arm64 dist/SHA256SUMS

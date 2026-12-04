@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
-	"golang.org/x/sys/unix"
 )
 
 type key int
@@ -129,14 +128,7 @@ func (in *input) ready(ms int) bool {
 	if in.r.Buffered() != 0 {
 		return true
 	}
-	fds := []unix.PollFd{{Fd: int32(in.fd), Events: unix.POLLIN}}
-	for {
-		n, err := unix.Poll(fds, ms)
-		if errors.Is(err, unix.EINTR) {
-			continue
-		}
-		return err == nil && n > 0
-	}
+	return readyFD(in.fd, ms)
 }
 
 func (in *input) bracketedPaste() (key, string, error) {

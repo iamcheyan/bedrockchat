@@ -1,3 +1,5 @@
+//go:build wslclipboard
+
 package images
 
 import (

@@ -12,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/iamcheyan/bedrockchat/internal/chat"
-	"golang.org/x/sys/unix"
 )
 
 // The wire types preserve Python's field names, nulls and required fields
@@ -63,7 +62,7 @@ func decodeJSON(data []byte, dest any) error {
 }
 
 func readSmallFile(dir *os.File, name string, max int64) ([]byte, error) {
-	f, err := openRegular(dir, name, unix.O_RDONLY)
+	f, err := openRegular(dir, name, storeRead)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +172,7 @@ func encodeTurn(t Turn) ([]byte, error) {
 }
 
 func readTurns(dir *os.File) ([]Turn, error) {
-	f, err := openRegular(dir, "turns.jsonl", unix.O_RDONLY)
+	f, err := openRegular(dir, "turns.jsonl", storeRead)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -204,7 +203,7 @@ func readTurns(dir *os.File) ([]Turn, error) {
 // persistTurn runs under .lock. Keep the old JSONL size until state is committed
 // so a failed append/state update doesn't leave a partial record or new images.
 func persistTurn(dir *os.File, state diskState, turn Turn, images []chat.Image, saveImages bool, index int) error {
-	f, err := openRegular(dir, "turns.jsonl", unix.O_RDWR|unix.O_CREAT|unix.O_APPEND)
+	f, err := openRegular(dir, "turns.jsonl", storeWriteAppend)
 	if err != nil {
 		return err
 	}

@@ -10,7 +10,6 @@ import (
 	"image/png"
 	"io"
 	"math"
-	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -18,7 +17,6 @@ import (
 
 	"github.com/iamcheyan/bedrockchat/internal/chat"
 	"golang.org/x/image/draw"
-	"golang.org/x/sys/unix"
 )
 
 const (
@@ -40,11 +38,10 @@ func Read(name string, maxEdge, maxBytes int) (chat.Image, error) {
 		return chat.Image{}, err
 	}
 	// Nonblocking open prevents a FIFO from hanging before we can reject it.
-	fd, err := unix.Open(name, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	file, err := openImageFile(name)
 	if err != nil {
 		return chat.Image{}, errors.New("could not read image file")
 	}
-	file := os.NewFile(uintptr(fd), name)
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil {

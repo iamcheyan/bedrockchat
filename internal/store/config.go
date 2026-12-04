@@ -16,7 +16,6 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/iamcheyan/bedrockchat/internal/chat"
-	"golang.org/x/sys/unix"
 )
 
 // Options holds command-line overrides. Empty strings and zero limits are unset.
@@ -132,11 +131,10 @@ func xdgDir(key, fallback string) (string, error) {
 func readConfig(path string) (map[string]any, error) {
 	// Config paths are trusted user inputs and may be dotfile symlinks. Refuse to
 	// read pipes or devices (and never echo TOML parser errors, which include values).
-	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	f := os.NewFile(uintptr(fd), path)
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {

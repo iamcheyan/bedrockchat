@@ -1,3 +1,5 @@
+//go:build linux
+
 package store
 
 import (
@@ -9,6 +11,11 @@ import (
 	"strings"
 
 	"golang.org/x/sys/unix"
+)
+
+const (
+	storeRead        = unix.O_RDONLY
+	storeWriteAppend = unix.O_RDWR | unix.O_CREAT | unix.O_APPEND
 )
 
 // All history IO uses directory descriptors and no-follow opens, including
@@ -129,6 +136,10 @@ func regularAt(dir *os.File, name string) error {
 }
 
 func removeAt(dir *os.File, name string) error { return unix.Unlinkat(int(dir.Fd()), name, 0) }
+
+func renameChild(root *os.File, from, to string) error {
+	return unix.Renameat(int(root.Fd()), from, int(root.Fd()), to)
+}
 
 func writeExclusive(dir *os.File, name string, data []byte) error {
 	f, err := openRegular(dir, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL)

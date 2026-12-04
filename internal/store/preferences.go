@@ -9,8 +9,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 const preferencesName = "runtime-preferences.json"
@@ -102,44 +100,8 @@ func (s Store) UpdateRuntimePreferences(update func(*RuntimePreferences) error) 
 	return nil
 }
 
-func lockPreferences(dir *os.File, write bool) (*os.File, error) {
-	flags, operation := unix.O_RDONLY, unix.LOCK_SH
-	if write {
-		flags, operation = unix.O_RDWR|unix.O_CREAT, unix.LOCK_EX
-	}
-	f, err := openRegular(dir, ".preferences.lock", flags)
-	if !write && errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if write {
-		if err := f.Chmod(0600); err != nil {
-			f.Close()
-			return nil, err
-		}
-	}
-	for {
-		err = unix.Flock(int(f.Fd()), operation)
-		if !errors.Is(err, unix.EINTR) {
-			break
-		}
-	}
-	if err != nil {
-		f.Close()
-		return nil, err
-	}
-	return f, nil
-}
-
-func unlockPreferences(f *os.File) {
-	_ = unix.Flock(int(f.Fd()), unix.LOCK_UN)
-	_ = f.Close()
-}
-
 func readPreferences(dir *os.File) (RuntimePreferences, error) {
-	f, err := openRegular(dir, preferencesName, unix.O_RDONLY)
+	f, err := openRegular(dir, preferencesName, storeRead)
 	if errors.Is(err, os.ErrNotExist) {
 		return RuntimePreferences{}, nil
 	}

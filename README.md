@@ -4,10 +4,10 @@
 
 ## 安装与升级
 
-从 [GitHub Releases](https://github.com/iamcheyan/bedrockchat/releases/latest) 下载与你的架构匹配的 `bedrockchat-linux-amd64`（x86_64）或 `bedrockchat-linux-arm64`（aarch64），以及 `SHA256SUMS`。在下载目录中先验证文件，再安装到用户目录，例如：
+从 [GitHub Releases](https://github.com/iamcheyan/bedrockchat/releases/latest) 下载与你的系统和架构匹配的二进制，以及 `SHA256SUMS`。当前发布 Linux、Windows、macOS 的 amd64 和 arm64 构建。在下载目录中先验证文件，再安装到用户目录，例如：
 
 ```bash
-asset=bedrockchat-linux-amd64 # ARM64 改成 bedrockchat-linux-arm64
+asset=bedrockchat-linux-amd64 # 按系统选择 bedrockchat-{linux,windows,darwin}-{amd64,arm64}[.exe]
 awk -v f="$asset" '$2 == f { print }' SHA256SUMS | sha256sum --check - &&
   install -D -m 755 "$asset" "$HOME/.local/bin/bedrockchat"
 bedrockchat --version
@@ -106,10 +106,10 @@ bedrockchat --provider openai --model qwen3-vl:4b --response-timeout 10m
 
 ## 发布
 
-推送 `main` 会运行 Go 测试并构建 Linux `amd64` / `arm64`。要正式发版，在 GitHub Actions 运行 **Go release** 并选 `main`，指定 `patch`（默认）、`minor` 或 `major`，或用：
+推送 `main` 会运行 Go 测试并构建 Linux、Windows、macOS 的 `amd64` / `arm64`。要正式发版，在 GitHub Actions 运行 **Go release** 并选 `main`，指定 `patch`（默认）、`minor` 或 `major`，或用：
 
 ```bash
 gh workflow run go-release.yml --ref main -f bump=patch
 ```
 
-工作流自动分配下一个 `vX.Y.Z`，把版本写入二进制并发布两种架构及 `SHA256SUMS`。普通分支推送不会自动成为正式 Release。
+工作流自动分配下一个 `vX.Y.Z`，把版本写入二进制并发布六个平台架构组合及 `SHA256SUMS`。普通分支推送不会自动成为正式 Release。

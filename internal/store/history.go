@@ -16,7 +16,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/iamcheyan/bedrockchat/internal/chat"
-	"golang.org/x/sys/unix"
 	"golang.org/x/text/cases"
 )
 
@@ -134,16 +133,6 @@ func withSession(root *os.File, id string, create, write bool, action func(*os.F
 	}
 	if lock != nil {
 		defer lock.Close()
-	}
-	var opened, current unix.Stat_t
-	if err := unix.Fstat(int(dir.Fd()), &opened); err != nil {
-		return err
-	}
-	if err := unix.Fstatat(int(root.Fd()), id, &current, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-		return err
-	}
-	if opened.Dev != current.Dev || opened.Ino != current.Ino {
-		return errors.New("session directory changed while opening it")
 	}
 	return action(dir)
 }
@@ -429,7 +418,7 @@ func (s Store) Delete(prefix string) error {
 	}
 	return withSession(root, id, false, true, func(dir *os.File) error {
 		tomb := ".deleted-" + rand.Text()
-		if err := unix.Renameat(int(root.Fd()), id, int(root.Fd()), tomb); err != nil {
+		if err := renameChild(root, id, tomb); err != nil {
 			return err
 		}
 		err := removeTree(root, tomb)
