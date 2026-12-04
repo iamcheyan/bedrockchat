@@ -122,6 +122,46 @@ func (r *reply) append(chunk string, onText func(string)) {
 	}
 }
 
+// stripThinking removes Qwen-style hidden reasoning that older Ollama
+// runners put in message.content even after think:false. It runs after the
+// complete response is collected so a split streaming tag can never leak to
+// the terminal or conversation history.
+func (r *reply) stripThinking(onText func(string)) {
+	raw := r.text.String()
+	cleaned := stripThinkingText(raw)
+	if cleaned == raw {
+		return
+	}
+	r.text.Reset()
+	r.text.WriteString(cleaned)
+	if onText != nil && cleaned != "" {
+		onText(cleaned)
+	}
+}
+
+func stripThinkingText(raw string) string {
+	text := raw
+	for {
+		start := strings.Index(text, "<think>")
+		if start >= 0 {
+			end := strings.Index(text[start+len("<think>"):], "</think>")
+			if end < 0 {
+				text = text[:start]
+				break
+			}
+			end += start + len("<think>")
+			text = text[:start] + text[end+len("</think>"):]
+			continue
+		}
+		if end := strings.Index(text, "</think>"); end >= 0 {
+			text = text[end+len("</think>"):]
+			continue
+		}
+		return strings.TrimSpace(text)
+	}
+	return strings.TrimSpace(text)
+}
+
 func (r *reply) result(ctx context.Context, stop string, err error) Result {
 	// Don't wrap arbitrary context causes: they may contain private data.
 	if ctx.Err() != nil {

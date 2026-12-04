@@ -51,6 +51,77 @@ func TestOpenAISSEVisionAndUsage(t *testing.T) {
 	}
 }
 
+func TestOpenAIAddsOllamaThinkFlagOnlyForLocalOllama(t *testing.T) {
+	for _, tc := range []struct {
+		endpoint string
+		want     bool
+	}{
+		{"http://localhost:11434/v1/chat/completions", true},
+		{"http://127.0.0.1:11434/v1/chat/completions", true},
+		{"http://[::1]:11434/v1/chat/completions", true},
+		{"http://localhost:8080/v1/chat/completions", false},
+		{"https://localhost:11434/v1/chat/completions", false},
+		{"https://example.com/v1/chat/completions", false},
+	} {
+		b := NewOpenAI(tc.endpoint, false)
+		req := Request{Model: "qwen3:4b", Text: "hi", MaxOutput: 16, Thinking: ThinkingOff}
+		payload, err := openAIPayload(req, false, isOllamaEndpoint(b.endpoint))
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wire map[string]any
+		if err := json.Unmarshal(encoded, &wire); err != nil {
+			t.Fatal(err)
+		}
+		got, exists := wire["think"]
+		if tc.want && (!exists || got != false) || !tc.want && exists {
+			t.Errorf("endpoint %q serialized think=%v (present=%t), want Ollama=%t", tc.endpoint, got, exists, tc.want)
+		}
+	}
+}
+
+func TestStripThinkingText(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, want string
+	}{
+		{"tagged", "<think>private</think>\nanswer", "answer"},
+		{"legacy closing tag", "private reasoning\n</think>\nanswer", "answer"},
+		{"multiple blocks", "<think>a</think>x<think>b</think>y", "xy"},
+		{"no tags", "answer", "answer"},
+		{"unclosed", "<think>private", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := stripThinkingText(tc.input); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestOpenAIThinkingInContentIsHidden(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := payload["think"]; ok {
+			t.Fatal("Ollama-specific think flag leaked to a non-Ollama endpoint")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"private reasoning\n</think>\nvisible answer"},"finish_reason":"stop"}]}`))
+	}))
+	defer server.Close()
+	var chunks strings.Builder
+	got := NewOpenAI(server.URL+completionPath, false).Send(context.Background(), Request{Model: "qwen3:4b", Text: "hi", MaxOutput: 64, Thinking: ThinkingOff}, func(s string) { chunks.WriteString(s) })
+	if got.Err != nil || got.Text != "visible answer" || chunks.Len() != 0 {
+		t.Fatalf("result=%+v, streamed=%q", got, chunks.String())
+	}
+}
+
 func TestOpenAIReadTimeoutAllowsSlowVision(t *testing.T) {
 	for _, tc := range []struct {
 		name        string

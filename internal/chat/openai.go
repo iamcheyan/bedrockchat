@@ -109,6 +109,17 @@ func parseEndpoint(raw string) *url.URL {
 	return nil
 }
 
+// isOllamaEndpoint recognizes the standard local Ollama OpenAI-compatible API.
+// The Ollama-specific think flag is deliberately omitted for other services.
+func isOllamaEndpoint(u *url.URL) bool {
+	if u == nil || u.Scheme != "http" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	return (host == "localhost" || host == "127.0.0.1" || host == "::1") && port == "11434" && strings.HasSuffix(u.EscapedPath(), "/v1/chat/completions")
+}
+
 func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 type idleConn struct {
@@ -157,6 +168,7 @@ type oaPart struct {
 
 type oaPayload struct {
 	Model           string          `json:"model"`
+	Think           *bool           `json:"think,omitempty"`
 	Messages        []oaMessage     `json:"messages"`
 	MaxTokens       int             `json:"max_tokens"`
 	Stream          bool            `json:"stream"`
@@ -164,13 +176,17 @@ type oaPayload struct {
 	ReasoningEffort string          `json:"reasoning_effort,omitempty"`
 }
 
-func openAIPayload(req Request, stream bool) (oaPayload, error) {
+func openAIPayload(req Request, stream bool, ollama ...bool) (oaPayload, error) {
 	p := oaPayload{Model: req.Model, MaxTokens: req.MaxOutput, Stream: stream}
 	switch req.Thinking {
 	case ThinkingOn:
 		p.ReasoningEffort = "low"
 	case ThinkingOff:
 		p.ReasoningEffort = "none"
+		if len(ollama) != 0 && ollama[0] {
+			disabled := false
+			p.Think = &disabled
+		}
 	}
 	if stream {
 		p.StreamOptions = map[string]bool{"include_usage": true}
@@ -213,7 +229,7 @@ func (b *OpenAI) Send(ctx context.Context, req Request, onText func(string)) Res
 	if err := validateSend(req); err != nil {
 		return fail(err)
 	}
-	payload, err := openAIPayload(req, b.stream)
+	payload, err := openAIPayload(req, b.stream, isOllamaEndpoint(b.endpoint))
 	if err != nil {
 		return fail(err)
 	}
@@ -249,7 +265,13 @@ func (b *OpenAI) Send(ctx context.Context, req Request, onText func(string)) Res
 	mediaType, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type"))
 	isSSE := mediaType == "text/event-stream"
 	var reason string
-	consume := func(raw []byte) error { return readOpenAIEvent(raw, isSSE, &reply, &reason, onText) }
+	deliver := onText
+	if req.Thinking == ThinkingOff {
+		// Qwen-style hidden reasoning may be emitted in content; buffer it
+		// until the complete response can be sanitized.
+		deliver = nil
+	}
+	consume := func(raw []byte) error { return readOpenAIEvent(raw, isSSE, &reply, &reason, deliver) }
 	reader := &io.LimitedReader{R: response.Body, N: maxResponse + 1}
 	if isSSE {
 		err = readOpenAISSE(ctx, reader, consume)
@@ -264,6 +286,9 @@ func (b *OpenAI) Send(ctx context.Context, req Request, onText func(string)) Res
 		default:
 			err = consume(raw)
 		}
+	}
+	if req.Thinking == ThinkingOff {
+		reply.stripThinking(nil)
 	}
 	if err != nil {
 		return fail(err)
